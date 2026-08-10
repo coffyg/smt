@@ -188,8 +188,10 @@ func TestUpdateProviderServers_Errors(t *testing.T) {
 		t.Error("unknown provider: want error, got nil")
 	}
 
-	// cap floor is 32 → 17 servers * 2 = 34 > 32 must refuse.
-	big := make([]string, 17)
+	// cap floor is 256 (raised from 32 after the 2026-08-10 prod incident:
+	// hot-scaled pods could never enter a pool booted small) → 129 servers
+	// * 2 = 258 > 256 must refuse.
+	big := make([]string, 129)
 	for i := range big {
 		big[i] = fmt.Sprintf("bulk-%d", i)
 	}

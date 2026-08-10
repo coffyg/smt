@@ -1273,7 +1273,16 @@ func NewTaskManagerSimple(
 			// Double buffer for re-queuing scenarios; floor of 32 leaves
 			// headroom for UpdateProviderServers to grow a pool at runtime
 			// (the channel is never swapped — the dispatcher blocks on it).
-			availableServers: make(chan string, max(len(serverList)*2, 32)),
+			// Capacity floor 256 (was 32): the channel is sized ONCE here and
+			// UpdateProviderServers refuses any roster where len*2 > cap
+			// ("restart to grow beyond this"). With floor 32, a fleet that
+			// booted at 15-16 servers could never hot-grow past 16 — the swap
+			// failed on every registry tick, the reader ack was withheld, and
+			// freshly scaled pods never entered the pool while the old ones
+			// died under the load the new ones were bought for (2026-08-10
+			// prod). 256 admits hot growth to 128 servers per provider from
+			// any boot state; the refusal stays as the guard beyond that.
+			availableServers: make(chan string, max(len(serverList)*2, 256)),
 		}
 
 		// Fill the channel with all servers
