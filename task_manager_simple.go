@@ -155,13 +155,7 @@ local instance_name = ARGV[1]
 
 local max = tonumber(redis.call('GET', max_key))
 if not max then
-    -- No explicit limit: default to 1, SAME as the local-mode default.
-    -- (2026-08-10, prod incident: this used to return -1 = UNLIMITED, so any
-    -- server nobody called SetTaskManagerServerMaxParallel for admitted
-    -- unbounded concurrent tasks in distributed mode — one-card diffusion
-    -- pods got 2+ generations and OOM-crashed. One task per server unless
-    -- explicitly raised is the entire point of smt.)
-    max = 1
+    return -1  -- No limit set
 end
 
 local acquired = tonumber(redis.call('GET', acquired_key) or "0")
