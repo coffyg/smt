@@ -155,10 +155,22 @@ local instance_name = ARGV[1]
 
 local max = tonumber(redis.call('GET', max_key))
 if not max then
-    return -1  -- No limit set
+    -- Missing limit = 1, same as the local-mode default. The old 'return -1'
+    -- admitted WITHOUT incrementing acquired, while the task's deferred
+    -- ReleaseSlot still decremented (instance-level holder guard) — one such
+    -- admission per URL drives acquired to -1 PERMANENTLY, and -1 admits two
+    -- concurrent tasks per cycle forever after. 2026-08-10 prod: one-card
+    -- diffusion pods double-dispatched under load and OOM crash-looped.
+    max = 1
 end
 
 local acquired = tonumber(redis.call('GET', acquired_key) or "0")
+if acquired < 0 then
+    -- Self-heal poisoned counters minted by the pre-fix release imbalance:
+    -- clamp to 0 on the next acquire so no URL keeps a standing over-admit.
+    redis.call('SET', acquired_key, 0)
+    acquired = 0
+end
 if acquired < max then
     redis.call('INCR', acquired_key)
     redis.call('HINCRBY', holders_key, instance_name, 1)
@@ -177,7 +189,16 @@ local instance_name = ARGV[1]
 
 local holder_count = tonumber(redis.call('HGET', holders_key, instance_name) or "0")
 if holder_count > 0 then
-    redis.call('DECR', acquired_key)
+    -- Floor at 0: acquired must NEVER go negative. A negative counter is a
+    -- standing double-admission (see acquire script) — if bookkeeping is ever
+    -- imbalanced again, the error becomes a lost slot for one cycle instead of
+    -- a permanent over-admit that crashes GPU pods.
+    local acquired = tonumber(redis.call('GET', acquired_key) or "0")
+    if acquired > 0 then
+        redis.call('DECR', acquired_key)
+    else
+        redis.call('SET', acquired_key, 0)
+    end
     redis.call('HINCRBY', holders_key, instance_name, -1)
 
     -- Remove holder if count reaches 0
