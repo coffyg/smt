@@ -12,7 +12,7 @@ import (
 	"github.com/rs/zerolog"
 )
 
-// TestRealisticServerConcurrencyWithInterrupts simulates real Soulkyn behavior
+// TestRealisticServerConcurrencyWithInterrupts simulates a realistic mixed-latency backend pool
 // Multiple servers, varying response times, interrupts mid-execution
 func TestRealisticServerConcurrencyWithInterrupts(t *testing.T) {
 	logger := zerolog.New(zerolog.ConsoleWriter{Out: zerolog.NewConsoleWriter().Out}).
@@ -48,7 +48,7 @@ func TestRealisticServerConcurrencyWithInterrupts(t *testing.T) {
 	
 	// Create provider that tracks per-server concurrency
 	provider := &MockProvider{
-		name: "soulkyn_provider",
+		name: "api_provider",
 		handleFunc: func(task ITask, server string) error {
 			taskID := task.GetID()
 			startTime := time.Now()
@@ -106,7 +106,7 @@ func TestRealisticServerConcurrencyWithInterrupts(t *testing.T) {
 	
 	// Map servers for the provider
 	serverMap := map[string][]string{
-		"soulkyn_provider": servers,
+		"api_provider": servers,
 	}
 	
 	getTimeout := func(string, string) time.Duration {
